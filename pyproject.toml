@@ -1,0 +1,18 @@
+[project]
+name = "weather-elt-pipeline"
+version = "0.1.0"
+description = "ELT-пайплайн погодных данных: Open-Meteo -> Postgres -> витрины"
+requires-python = ">=3.10"
+
+[tool.ruff]
+line-length = 90
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+markers = ["integration: требует запущенный Postgres"]
