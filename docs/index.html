@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>weather-elt-pipeline — interactive architecture</title>
+<meta name="description" content="Interactive architecture diagram of an ELT pipeline: Open-Meteo API to PostgreSQL with Airflow orchestration and data quality checks.">
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --border-soft: #21262d;
+    --text: #e6edf3;
+    --muted: #7d8590;
+    --blue: #58a6ff;
+    --amber: #d29922;
+    --purple: #a371f7;
+    --green: #3fb950;
+    --pink: #f778ba;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    padding: 24px 20px 48px;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  .wrap { max-width: 1180px; margin: 0 auto; }
+
+  header {
+    display: flex; flex-wrap: wrap; gap: 16px;
+    align-items: baseline; justify-content: space-between;
+    padding-bottom: 14px; border-bottom: 1px solid var(--border-soft); margin-bottom: 22px;
+  }
+  h1 { font: 700 19px/1.3 var(--mono); margin: 0; }
+  .lede { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+
+  .langs { display: flex; gap: 6px; }
+  .langs button {
+    font: 600 11px var(--mono); letter-spacing: .6px;
+    color: var(--muted); background: var(--panel);
+    border: 1px solid var(--border); border-radius: 7px;
+    padding: 6px 11px; cursor: pointer; transition: .15s;
+  }
+  .langs button:hover { color: var(--text); border-color: #484f58; }
+  .langs button[aria-pressed="true"] { color: var(--blue); border-color: var(--blue); background: #58a6ff14; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+  @media (max-width: 940px) { .layout { grid-template-columns: 1fr; } }
+
+  .stage { background: var(--panel); border: 1px solid var(--border-soft); border-radius: 14px; padding: 8px; }
+  svg { display: block; width: 100%; height: auto; }
+
+  /* --- diagram --- */
+  .card   { fill: #1c2128; stroke: var(--border); stroke-width: 1; transition: .18s; }
+  .name   { font: 600 13px var(--mono); fill: var(--text); pointer-events: none; }
+  .tag    { font: 700 9px var(--mono); letter-spacing: 1.4px; pointer-events: none; }
+  .edgelb { font: 700 9px var(--mono); letter-spacing: .8px; fill: var(--muted); }
+  .caption{ font: 400 10px var(--mono); fill: #6e7681; }
+
+  .node { cursor: pointer; }
+  .node:hover .card { fill: #22282f; stroke: #6e7681; }
+  .node:focus { outline: none; }
+  .node:focus-visible .card, .node.is-active .card { stroke: var(--blue); stroke-width: 1.8; }
+  .node.is-active .card { fill: #1f2632; }
+  .hint { font: 700 8px var(--mono); letter-spacing: 1px; fill: #484f58; pointer-events: none; }
+
+  .edge { fill: none; stroke: var(--border); stroke-width: 1.5; }
+  .flow { fill: none; stroke: var(--blue); stroke-width: 1.5; stroke-dasharray: 5 9; opacity: .5;
+          animation: dash 1.1s linear infinite; }
+  @keyframes dash { to { stroke-dashoffset: -14; } }
+  .halo { fill: none; stroke: var(--pink); stroke-width: 1.5; animation: breathe 2.6s ease-in-out infinite; }
+  @keyframes breathe { 0%, 100% { opacity: .12; } 50% { opacity: .55; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flow, .halo, .pkt { animation: none; }
+  }
+
+  /* --- panel --- */
+  .panel {
+    background: var(--panel); border: 1px solid var(--border-soft);
+    border-radius: 14px; padding: 20px; position: sticky; top: 20px;
+  }
+  .panel .kicker { font: 700 10px var(--mono); letter-spacing: 1.4px; color: var(--muted); }
+  .panel h2 { font: 600 16px var(--mono); margin: 8px 0 2px; }
+  .panel .path { font: 400 11px var(--mono); color: var(--muted); word-break: break-all; }
+  .panel p { font-size: 13px; color: #c9d1d9; }
+  .panel ul { padding-left: 18px; margin: 12px 0; }
+  .panel li { font-size: 13px; color: #c9d1d9; margin-bottom: 7px; }
+  .panel pre {
+    background: #0d1117; border: 1px solid var(--border-soft); border-radius: 9px;
+    padding: 11px 12px; overflow-x: auto; margin: 14px 0 0;
+    font: 400 11.5px/1.55 var(--mono); color: #c9d1d9;
+  }
+  .panel .empty { color: var(--muted); font-size: 13px; }
+  .accent { height: 3px; border-radius: 2px; margin-bottom: 16px; background: var(--blue); transition: .2s; }
+
+  footer { margin-top: 26px; color: var(--muted); font-size: 12px; }
+  footer a { color: var(--blue); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div>
+      <h1>weather-elt-pipeline</h1>
+      <p class="lede" data-i18n="lede"></p>
+    </div>
+    <div class="langs" role="group" aria-label="Language">
+      <button type="button" data-lang="en" aria-pressed="true">EN</button>
+      <button type="button" data-lang="uk" aria-pressed="false">УКР</button>
+      <button type="button" data-lang="ru" aria-pressed="false">РУС</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="stage">
+      <svg viewBox="0 0 980 400" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="Pipeline diagram">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="#484f58"/>
+          </marker>
+          <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="3" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+          <path id="e1" d="M210,111 L270,111"/>
+          <path id="e2" d="M460,111 L520,111"/>
+          <path id="e3" d="M710,111 L770,111"/>
+          <path id="e4" d="M865,142 V186 Q865,198 853,198 H127 Q115,198 115,210 V280"/>
+          <path id="e5" d="M210,311 L270,311"/>
+          <path id="e6" d="M460,311 L520,311"/>
+          <path id="e7" d="M710,311 L770,311"/>
+        </defs>
+
+        <g>
+          <use href="#e1" class="edge" marker-end="url(#arrow)"/>
+          <use href="#e2" class="edge" marker-end="url(#arrow)"/>
+          <use href="#e3" class="edge" marker-end="url(#arrow)"/>
+          <use href="#e4" class="edge" marker-end="url(#arrow)"/>
+          <use href="#e5" class="edge" marker-end="url(#arrow)"/>
+          <use href="#e6" class="edge" marker-end="url(#arrow)"/>
+          <use href="#e7" class="edge" marker-end="url(#arrow)"/>
+          <use href="#e1" class="flow"/><use href="#e2" class="flow"/><use href="#e3" class="flow"/>
+          <use href="#e4" class="flow"/><use href="#e5" class="flow"/><use href="#e6" class="flow"/>
+          <use href="#e7" class="flow"/>
+        </g>
+
+        <g filter="url(#glow)">
+          <circle class="pkt" r="3.5" fill="#58a6ff">
+            <animateMotion dur="6.4s" repeatCount="indefinite"><mpath href="#e1"/></animateMotion>
+            <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.92;1" dur="6.4s" repeatCount="indefinite"/>
+          </circle>
+          <circle class="pkt" r="3.5" fill="#d29922">
+            <animateMotion dur="6.4s" repeatCount="indefinite" begin="0.5s"><mpath href="#e2"/></animateMotion>
+            <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.92;1" dur="6.4s" repeatCount="indefinite" begin="0.5s"/>
+          </circle>
+          <circle class="pkt" r="3.5" fill="#a371f7">
+            <animateMotion dur="6.4s" repeatCount="indefinite" begin="1s"><mpath href="#e3"/></animateMotion>
+            <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.92;1" dur="6.4s" repeatCount="indefinite" begin="1s"/>
+          </circle>
+          <circle class="pkt" r="3.5" fill="#a371f7">
+            <animateMotion dur="6.4s" repeatCount="indefinite" begin="1.5s"><mpath href="#e4"/></animateMotion>
+            <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.04;.96;1" dur="6.4s" repeatCount="indefinite" begin="1.5s"/>
+          </circle>
+          <circle class="pkt" r="3.5" fill="#3fb950">
+            <animateMotion dur="6.4s" repeatCount="indefinite" begin="2.6s"><mpath href="#e5"/></animateMotion>
+            <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.92;1" dur="6.4s" repeatCount="indefinite" begin="2.6s"/>
+          </circle>
+          <circle class="pkt" r="3.5" fill="#3fb950">
+            <animateMotion dur="6.4s" repeatCount="indefinite" begin="3.1s"><mpath href="#e6"/></animateMotion>
+            <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.92;1" dur="6.4s" repeatCount="indefinite" begin="3.1s"/>
+          </circle>
+          <circle class="pkt" r="3.5" fill="#f778ba">
+            <animateMotion dur="6.4s" repeatCount="indefinite" begin="3.6s"><mpath href="#e7"/></animateMotion>
+            <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.92;1" dur="6.4s" repeatCount="indefinite" begin="3.6s"/>
+          </circle>
+        </g>
+
+        <text class="edgelb" x="240" y="104" text-anchor="middle">GET</text>
+        <text class="edgelb" x="490" y="104" text-anchor="middle">UPSERT</text>
+        <text class="edgelb" x="740" y="104" text-anchor="middle">CLEAN</text>
+        <text class="edgelb" x="490" y="190" text-anchor="middle">transform_*.sql</text>
+        <text class="edgelb" x="240" y="304" text-anchor="middle">JOIN</text>
+        <text class="edgelb" x="490" y="304" text-anchor="middle">AGG</text>
+        <text class="edgelb" x="740" y="304" text-anchor="middle">ASSERT</text>
+
+        <g class="node" data-id="api" tabindex="0" role="button" aria-label="Open-Meteo API">
+          <rect class="card" x="20" y="80" width="190" height="62" rx="9"/>
+          <rect x="20" y="80" width="3" height="62" rx="1.5" fill="#58a6ff"/>
+          <text class="tag" x="38" y="103" fill="#58a6ff">SOURCE</text>
+          <text class="name" x="38" y="126">Open-Meteo API</text>
+        </g>
+        <g class="node" data-id="extract" tabindex="0" role="button" aria-label="extract.py">
+          <rect class="card" x="270" y="80" width="190" height="62" rx="9"/>
+          <rect x="270" y="80" width="3" height="62" rx="1.5" fill="#58a6ff"/>
+          <text class="tag" x="288" y="103" fill="#58a6ff">PYTHON</text>
+          <text class="name" x="288" y="126">extract.py</text>
+        </g>
+        <g class="node" data-id="raw" tabindex="0" role="button" aria-label="raw.weather_hourly">
+          <rect class="card" x="520" y="80" width="190" height="62" rx="9"/>
+          <rect x="520" y="80" width="3" height="62" rx="1.5" fill="#d29922"/>
+          <text class="tag" x="538" y="103" fill="#d29922">SCHEMA RAW</text>
+          <text class="name" x="538" y="126">weather_hourly</text>
+        </g>
+        <g class="node" data-id="staging" tabindex="0" role="button" aria-label="staging.stg_weather_hourly">
+          <rect class="card" x="770" y="80" width="190" height="62" rx="9"/>
+          <rect x="770" y="80" width="3" height="62" rx="1.5" fill="#a371f7"/>
+          <text class="tag" x="788" y="103" fill="#a371f7">SCHEMA STAGING</text>
+          <text class="name" x="788" y="126">stg_weather_hourly</text>
+        </g>
+
+        <g class="node" data-id="dim" tabindex="0" role="button" aria-label="marts.dim_city">
+          <rect class="card" x="20" y="280" width="190" height="62" rx="9"/>
+          <rect x="20" y="280" width="3" height="62" rx="1.5" fill="#3fb950"/>
+          <text class="tag" x="38" y="303" fill="#3fb950">MARTS · DIM</text>
+          <text class="name" x="38" y="326">dim_city</text>
+        </g>
+        <g class="node" data-id="fct" tabindex="0" role="button" aria-label="marts.fct_weather_hourly">
+          <rect class="card" x="270" y="280" width="190" height="62" rx="9"/>
+          <rect x="270" y="280" width="3" height="62" rx="1.5" fill="#3fb950"/>
+          <text class="tag" x="288" y="303" fill="#3fb950">MARTS · FACT</text>
+          <text class="name" x="288" y="326">fct_weather_hourly</text>
+        </g>
+        <g class="node" data-id="agg" tabindex="0" role="button" aria-label="marts.agg_weather_daily">
+          <rect class="card" x="520" y="280" width="190" height="62" rx="9"/>
+          <rect x="520" y="280" width="3" height="62" rx="1.5" fill="#3fb950"/>
+          <text class="tag" x="538" y="303" fill="#3fb950">MARTS · AGG</text>
+          <text class="name" x="538" y="326">agg_weather_daily</text>
+        </g>
+        <g class="node" data-id="dq" tabindex="0" role="button" aria-label="Data quality checks">
+          <rect class="halo" x="766" y="276" width="198" height="70" rx="12"/>
+          <rect class="card" x="770" y="280" width="190" height="62" rx="9"/>
+          <rect x="770" y="280" width="3" height="62" rx="1.5" fill="#f778ba"/>
+          <text class="tag" x="788" y="303" fill="#f778ba">DATA QUALITY</text>
+          <text class="name" x="788" y="326" data-i18n-svg="dqName">7 checks</text>
+        </g>
+
+        <text class="caption" x="490" y="376" text-anchor="middle" data-i18n-svg="caption"></text>
+        <text class="hint" x="952" y="392" text-anchor="end" data-i18n-svg="hint"></text>
+      </svg>
+    </div>
+
+    <aside class="panel" aria-live="polite">
+      <div class="accent" id="accent"></div>
+      <div id="detail"><p class="empty" data-i18n="pick"></p></div>
+    </aside>
+  </div>
+
+  <footer>
+    <span data-i18n="repo"></span>
+    <a href="https://github.com/Oxneed223/DataEnPetProj">github.com/Oxneed223/DataEnPetProj</a>
+  </footer>
+</div>
+
+<script>
+const COLORS = {
+  api: '#58a6ff', extract: '#58a6ff', raw: '#d29922', staging: '#a371f7',
+  dim: '#3fb950', fct: '#3fb950', agg: '#3fb950', dq: '#f778ba'
+};
+
+const FILES = {
+  api: 'src/weather_elt/config.py',
+  extract: 'src/weather_elt/extract.py',
+  raw: 'sql/ddl_00_schemas.sql',
+  staging: 'sql/transform_10_stg_weather_hourly.sql',
+  dim: 'sql/transform_20_dim_city.sql',
+  fct: 'sql/transform_30_fct_weather_hourly.sql',
+  agg: 'sql/transform_40_agg_weather_daily.sql',
+  dq: 'src/weather_elt/quality.py'
+};
+
+const CODE = {
+  api: 'GET https://api.open-meteo.com/v1/forecast\n  ?latitude=50.4501&longitude=30.5234\n  &hourly=temperature_2m,relative_humidity_2m,\n          wind_speed_10m,precipitation\n  &timezone=UTC&wind_speed_unit=ms',
+  extract: 'def flatten_hourly(city, payload):\n    """Column-oriented API response -> flat rows."""\n    for variable in HOURLY_VARIABLES:\n        if len(hourly[variable]) != len(timestamps):\n            raise ExtractError(...)',
+  raw: 'INSERT INTO raw.weather_hourly (...)\nVALUES %s\nON CONFLICT (city, observed_at) DO UPDATE SET\n    temperature_c = EXCLUDED.temperature_c,\n    ingested_at   = EXCLUDED.ingested_at',
+  staging: 'row_number() OVER (\n    PARTITION BY city, observed_at\n    ORDER BY ingested_at DESC\n) AS rn\n...\nWHERE rn = 1\n  AND temperature_c BETWEEN -70 AND 60',
+  dim: 'SELECT DISTINCT ON (city_id)\n    city_id, city_name, country_code,\n    latitude, longitude\nFROM staging.stg_weather_hourly\nORDER BY city_id, observed_at DESC',
+  fct: 'round(\n    s.temperature_c - 0.7 * COALESCE(s.wind_speed_ms, 0),\n    2\n)::numeric(5, 2) AS feels_like_c',
+  agg: 'count(*)                          AS hours_observed,\nround(avg(temperature_c), 2)      AS avg_temperature_c,\nround(count(*)::numeric / 24, 2)  AS day_completeness\nGROUP BY city_id, observed_date',
+  dq: 'Check(\n    name="no_duplicate_grain",\n    sql="... GROUP BY city_id, observed_at HAVING count(*) > 1",\n    predicate=lambda value: value == 0,\n)'
+};
+
+const I18N = {
+  en: {
+    lede: 'Click any block in the diagram to see what it does.',
+    pick: 'Pick a block in the diagram.',
+    repo: 'Source code:',
+    hint: 'CLICK ANY BLOCK',
+    dqName: '7 checks',
+    caption: 'Airflow DAG weather_elt · daily at 03:00 UTC · extract_and_load → build_models → data_quality',
+    nodes: {
+      api: { role: 'Source', title: 'Open-Meteo API',
+        desc: 'A free public weather API that needs no key. The pipeline pulls hourly temperature, humidity, wind speed and precipitation for six European cities.',
+        bullets: ['6 cities × 24 hours ≈ 144 rows per day', 'Requests are made with retries and exponential backoff', 'The response is column-oriented and gets transposed into rows'] },
+      extract: { role: 'Python', title: 'extract.py',
+        desc: 'HTTP client and parser. It validates the shape of the response before anything reaches the database.',
+        bullets: ['Fails loudly if a variable is missing or arrays have mismatched lengths', 'Every timestamp is explicitly marked as UTC', 'Returns flat dictionaries ready to be inserted'] },
+      raw: { role: 'Layer raw', title: 'raw.weather_hourly',
+        desc: 'The landing zone. Data is stored exactly as it arrived, plus ingestion metadata.',
+        bullets: ['Primary key (city, observed_at) mirrors the source grain', 'ON CONFLICT DO UPDATE makes reloads idempotent', 'Transformations never write back into this layer'] },
+      staging: { role: 'Layer staging', title: 'staging.stg_weather_hourly',
+        desc: 'The cleaning layer: typing, deduplication and filtering out physically impossible values.',
+        bullets: ['Duplicates are resolved by keeping the freshest ingested_at', 'Rows with temperature outside −70…60 °C are dropped', 'Adds observed_date and observed_hour derived in explicit UTC'] },
+      dim: { role: 'Layer marts · dimension', title: 'marts.dim_city',
+        desc: 'The city dimension of the star schema: one row per city with its coordinates.',
+        bullets: ['DISTINCT ON keeps the most recent attributes for each city', 'city_id is a stable slug derived from the city name', 'Facts join to this table and quality checks assert there are no orphans'] },
+      fct: { role: 'Layer marts · facts', title: 'marts.fct_weather_hourly',
+        desc: 'The fact table. One row equals one city and one hour of observation.',
+        bullets: ['Grain (city_id, observed_at) is enforced by a primary key', 'Adds a derived metric: a simplified wind-chill feels_like_c', 'Indexed by observed_date for range queries'] },
+      agg: { role: 'Layer marts · aggregate', title: 'marts.agg_weather_daily',
+        desc: 'The analytics-facing mart: daily aggregates per city.',
+        bullets: ['Min, max and average temperature, total precipitation, peak wind', 'day_completeness shows what share of the 24 hours actually arrived', 'This is the table a BI tool would query'] },
+      dq: { role: 'Data quality', title: '7 checks',
+        desc: 'A separate DAG task. Every check is a SQL query returning one number plus a predicate that decides pass or fail.',
+        bullets: ['Empty mart, duplicate grain, NULLs and out-of-range values', 'Orphan foreign keys between facts and the dimension', 'Freshness: the newest observation must be under 48 hours old'] }
+    }
+  },
+  uk: {
+    lede: 'Натисніть будь-який блок на схемі, щоб побачити, що він робить.',
+    pick: 'Оберіть блок на схемі.',
+    repo: 'Вихідний код:',
+    hint: 'НАТИСНІТЬ БЛОК',
+    dqName: '7 перевірок',
+    caption: 'Airflow DAG weather_elt · щодня о 03:00 UTC · extract_and_load → build_models → data_quality',
+    nodes: {
+      api: { role: 'Джерело', title: 'Open-Meteo API',
+        desc: 'Безкоштовний публічний API погоди, ключ не потрібен. Пайплайн забирає погодинну температуру, вологість, швидкість вітру та опади для шести європейських міст.',
+        bullets: ['6 міст × 24 години ≈ 144 рядки на добу', 'Запити виконуються з ретраями та експоненційним бекофом', 'Відповідь приходить колонками й розвертається у рядки'] },
+      extract: { role: 'Python', title: 'extract.py',
+        desc: 'HTTP-клієнт і парсер. Перевіряє структуру відповіді ще до того, як дані дійдуть до бази.',
+        bullets: ['Падає з явною помилкою, якщо немає поля або масиви різної довжини', 'Кожна мітка часу явно позначається як UTC', 'Повертає плоскі словники, готові до вставки'] },
+      raw: { role: 'Шар raw', title: 'raw.weather_hourly',
+        desc: 'Зона приземлення. Дані зберігаються рівно такими, якими прийшли, плюс метадані завантаження.',
+        bullets: ['Первинний ключ (city, observed_at) повторює гранулярність джерела', 'ON CONFLICT DO UPDATE робить перезавантаження ідемпотентним', 'Трансформації ніколи не пишуть назад у цей шар'] },
+      staging: { role: 'Шар staging', title: 'staging.stg_weather_hourly',
+        desc: 'Шар очищення: типізація, дедуплікація та відсів фізично неможливих значень.',
+        bullets: ['Дублі розв’язуються вибором найсвіжішого ingested_at', 'Рядки з температурою поза −70…60 °C відкидаються', 'Додає observed_date та observed_hour у явному UTC'] },
+      dim: { role: 'Шар marts · вимір', title: 'marts.dim_city',
+        desc: 'Вимір міст у схемі «зірка»: один рядок на місто з координатами.',
+        bullets: ['DISTINCT ON лишає найактуальніші атрибути кожного міста', 'city_id — стабільний слаг, утворений з назви міста', 'Факти джойняться сюди, а перевірки шукають «сиріт»'] },
+      fct: { role: 'Шар marts · факти', title: 'marts.fct_weather_hourly',
+        desc: 'Таблиця фактів. Один рядок — одне місто й одна година спостереження.',
+        bullets: ['Гранулярність (city_id, observed_at) закріплена первинним ключем', 'Додає похідну метрику: спрощений wind chill feels_like_c', 'Індекс за observed_date для запитів по діапазону дат'] },
+      agg: { role: 'Шар marts · агрегат', title: 'marts.agg_weather_daily',
+        desc: 'Вітрина для аналітики: денні агрегати по містах.',
+        bullets: ['Мінімум, максимум і середня температура, сума опадів, пік вітру', 'day_completeness показує, яка частка з 24 годин реально дійшла', 'Саме до цієї таблиці ходив би BI-інструмент'] },
+      dq: { role: 'Якість даних', title: '7 перевірок',
+        desc: 'Окремий таск DAG. Кожна перевірка — SQL-запит, що повертає одне число, плюс предикат, який вирішує: пройшло чи ні.',
+        bullets: ['Порожня вітрина, дублі гранулярності, NULL і значення поза діапазоном', 'Осиротілі ключі між фактами та виміром', 'Свіжість: найновіше спостереження має бути молодшим за 48 годин'] }
+    }
+  },
+  ru: {
+    lede: 'Нажмите на любой блок схемы, чтобы посмотреть, что он делает.',
+    pick: 'Выберите блок на схеме.',
+    repo: 'Исходный код:',
+    hint: 'НАЖМИТЕ НА БЛОК',
+    dqName: '7 проверок',
+    caption: 'Airflow DAG weather_elt · ежедневно в 03:00 UTC · extract_and_load → build_models → data_quality',
+    nodes: {
+      api: { role: 'Источник', title: 'Open-Meteo API',
+        desc: 'Бесплатный публичный API погоды, ключ не нужен. Пайплайн забирает почасовую температуру, влажность, скорость ветра и осадки по шести европейским городам.',
+        bullets: ['6 городов × 24 часа ≈ 144 строки в сутки', 'Запросы идут с ретраями и экспоненциальным бэкоффом', 'Ответ приходит колонками и разворачивается в строки'] },
+      extract: { role: 'Python', title: 'extract.py',
+        desc: 'HTTP-клиент и парсер. Проверяет структуру ответа до того, как данные дойдут до базы.',
+        bullets: ['Падает с внятной ошибкой, если поля нет или массивы разной длины', 'Каждая метка времени явно помечается как UTC', 'Возвращает плоские словари, готовые к вставке'] },
+      raw: { role: 'Слой raw', title: 'raw.weather_hourly',
+        desc: 'Зона приземления. Данные лежат ровно такими, какими пришли, плюс метаданные загрузки.',
+        bullets: ['Первичный ключ (city, observed_at) повторяет гранулярность источника', 'ON CONFLICT DO UPDATE делает перезагрузку идемпотентной', 'Трансформации никогда не пишут обратно в этот слой'] },
+      staging: { role: 'Слой staging', title: 'staging.stg_weather_hourly',
+        desc: 'Слой очистки: типизация, дедупликация и отсев физически невозможных значений.',
+        bullets: ['Дубли разрешаются выбором самого свежего ingested_at', 'Строки с температурой вне −70…60 °C отбрасываются', 'Добавляет observed_date и observed_hour в явном UTC'] },
+      dim: { role: 'Слой marts · измерение', title: 'marts.dim_city',
+        desc: 'Измерение городов в схеме «звезда»: одна строка на город с координатами.',
+        bullets: ['DISTINCT ON оставляет самые актуальные атрибуты каждого города', 'city_id — устойчивый слаг, собранный из названия города', 'Факты джойнятся сюда, а проверки ищут «сирот»'] },
+      fct: { role: 'Слой marts · факты', title: 'marts.fct_weather_hourly',
+        desc: 'Таблица фактов. Одна строка — один город и один час наблюдения.',
+        bullets: ['Гранулярность (city_id, observed_at) закреплена первичным ключом', 'Добавляет производную метрику: упрощённый wind chill feels_like_c', 'Индекс по observed_date для запросов по диапазону дат'] },
+      agg: { role: 'Слой marts · агрегат', title: 'marts.agg_weather_daily',
+        desc: 'Витрина для аналитики: дневные агрегаты по городам.',
+        bullets: ['Минимум, максимум и средняя температура, сумма осадков, пик ветра', 'day_completeness показывает, какая доля из 24 часов реально дошла', 'Именно в эту таблицу ходил бы BI-инструмент'] },
+      dq: { role: 'Качество данных', title: '7 проверок',
+        desc: 'Отдельный таск DAG. Каждая проверка — SQL-запрос, возвращающий одно число, плюс предикат, который решает: прошло или нет.',
+        bullets: ['Пустая витрина, дубли гранулярности, NULL и значения вне диапазона', 'Осиротевшие ключи между фактами и измерением', 'Свежесть: самое новое наблюдение не старше 48 часов'] }
+    }
+  }
+};
+
+let lang = (navigator.language || 'en').slice(0, 2);
+if (!I18N[lang]) lang = 'en';
+let selected = null;
+
+const detail = document.getElementById('detail');
+const accent = document.getElementById('accent');
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+}
+
+function renderChrome() {
+  const t = I18N[lang];
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    el.textContent = t[el.dataset.i18n];
+  });
+  document.querySelectorAll('[data-i18n-svg]').forEach(el => {
+    el.textContent = t[el.dataset.i18nSvg];
+  });
+  document.querySelectorAll('.langs button').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.lang === lang));
+  });
+}
+
+function renderDetail() {
+  const t = I18N[lang];
+  if (!selected) {
+    detail.innerHTML = '<p class="empty">' + escapeHtml(t.pick) + '</p>';
+    accent.style.background = 'var(--border)';
+    return;
+  }
+  const node = t.nodes[selected];
+  accent.style.background = COLORS[selected];
+  detail.innerHTML =
+    '<div class="kicker" style="color:' + COLORS[selected] + '">' + escapeHtml(node.role).toUpperCase() + '</div>' +
+    '<h2>' + escapeHtml(node.title) + '</h2>' +
+    '<div class="path">' + escapeHtml(FILES[selected]) + '</div>' +
+    '<p>' + escapeHtml(node.desc) + '</p>' +
+    '<ul>' + node.bullets.map(b => '<li>' + escapeHtml(b) + '</li>').join('') + '</ul>' +
+    '<pre>' + escapeHtml(CODE[selected]) + '</pre>';
+}
+
+function select(id) {
+  selected = id;
+  document.querySelectorAll('.node').forEach(n => {
+    n.classList.toggle('is-active', n.dataset.id === id);
+  });
+  renderDetail();
+}
+
+document.querySelectorAll('.node').forEach(node => {
+  node.addEventListener('click', () => select(node.dataset.id));
+  node.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      select(node.dataset.id);
+    }
+  });
+});
+
+document.querySelectorAll('.langs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    lang = btn.dataset.lang;
+    renderChrome();
+    renderDetail();
+  });
+});
+
+renderChrome();
+renderDetail();
+select('api');
+</script>
+</body>
+</html>

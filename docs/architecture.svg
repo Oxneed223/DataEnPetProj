@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
      viewBox="0 0 980 400" width="980" height="400" role="img"
-     aria-label="Архитектура ELT-пайплайна: Open-Meteo API, extract.py, слой raw, слой staging, витрины marts, проверки качества данных">
+     aria-label="ELT pipeline: Open-Meteo API, extract.py, raw layer, staging layer, marts, data quality checks">
 
-  <title>weather-elt-pipeline — поток данных</title>
+  <title>weather-elt-pipeline — data flow</title>
 
   <style>
     .card   { fill: #161b22; stroke: #30363d; stroke-width: 1; }
@@ -50,7 +50,6 @@
   <text class="sub" x="952" y="37" text-anchor="end">Open-Meteo API → PostgreSQL → marts</text>
   <line x1="28" y1="52" x2="952" y2="52" stroke="#21262d" stroke-width="1"/>
 
-  <!-- рёбра -->
   <g>
     <use xlink:href="#e1" class="edge" marker-end="url(#arrow)"/>
     <use xlink:href="#e2" class="edge" marker-end="url(#arrow)"/>
@@ -69,12 +68,9 @@
     <use xlink:href="#e7" class="flow"/>
   </g>
 
-  <!-- бегущие пакеты данных -->
   <g filter="url(#glow)">
     <circle r="3.5" fill="#58a6ff">
-      <animateMotion dur="6.4s" repeatCount="indefinite" keyPoints="0;1" keyTimes="0;1" calcMode="linear" begin="0s">
-        <mpath xlink:href="#e1"/>
-      </animateMotion>
+      <animateMotion dur="6.4s" repeatCount="indefinite"><mpath xlink:href="#e1"/></animateMotion>
       <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.08;.92;1" dur="6.4s" repeatCount="indefinite"/>
     </circle>
     <circle r="3.5" fill="#d29922">
@@ -103,7 +99,6 @@
     </circle>
   </g>
 
-  <!-- подписи рёбер -->
   <text class="edgelb" x="240" y="104" text-anchor="middle">GET</text>
   <text class="edgelb" x="490" y="104" text-anchor="middle">UPSERT</text>
   <text class="edgelb" x="740" y="104" text-anchor="middle">CLEAN</text>
@@ -112,7 +107,6 @@
   <text class="edgelb" x="490" y="304" text-anchor="middle">AGG</text>
   <text class="edgelb" x="740" y="304" text-anchor="middle">ASSERT</text>
 
-  <!-- ряд 1 -->
   <g class="node" style="animation-delay:0s">
     <rect class="card" x="20" y="80" width="190" height="62" rx="9"/>
     <rect x="20" y="80" width="3" height="62" rx="1.5" fill="#58a6ff"/>
@@ -138,7 +132,6 @@
     <text class="name" x="788" y="126">stg_weather_hourly</text>
   </g>
 
-  <!-- ряд 2 -->
   <g class="node" style="animation-delay:.4s">
     <rect class="card" x="20" y="280" width="190" height="62" rx="9"/>
     <rect x="20" y="280" width="3" height="62" rx="1.5" fill="#3fb950"/>
@@ -162,8 +155,8 @@
     <rect class="card" x="770" y="280" width="190" height="62" rx="9"/>
     <rect x="770" y="280" width="3" height="62" rx="1.5" fill="#f778ba"/>
     <text class="tag" x="788" y="303" fill="#f778ba">DATA QUALITY</text>
-    <text class="name" x="788" y="326">7 проверок</text>
+    <text class="name" x="788" y="326">7 checks</text>
   </g>
 
-  <text class="caption" x="490" y="376" text-anchor="middle">Airflow DAG weather_elt · ежедневно 03:00 UTC · extract_and_load → build_models → data_quality</text>
+  <text class="caption" x="490" y="376" text-anchor="middle">Airflow DAG weather_elt · daily at 03:00 UTC · extract_and_load → build_models → data_quality</text>
 </svg>
