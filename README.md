@@ -10,16 +10,9 @@ ELT-пайплайн погодных данных: **Open-Meteo API → Postgre
 
 ## Архитектура
 
-```mermaid
-flowchart LR
-    A[Open-Meteo API] -->|extract| B[extract.py]
-    B -->|load, ON CONFLICT| C[(raw.weather_hourly)]
-    C -->|SQL| D[(staging.stg_weather_hourly)]
-    D --> E[(marts.dim_city)]
-    D --> F[(marts.fct_weather_hourly)]
-    F --> G[(marts.agg_weather_daily)]
-    G --> H{Data Quality<br/>7 проверок}
-```
+<p align="center">
+  <img src="docs/architecture.svg" alt="Поток данных: Open-Meteo API → raw → staging → marts → проверки качества" width="100%">
+</p>
 
 Airflow DAG `weather_elt` (ежедневно в 03:00 UTC) состоит из трёх тасков:
 
@@ -110,6 +103,7 @@ make test    # pytest
 ├── sql/                          # DDL и модели (ddl_*, transform_*)
 ├── tests/                        # unit + integration
 ├── scripts/run_pipeline.py       # запуск без Airflow
+├── docs/architecture.svg         # схема потока данных
 ├── docker-compose.yml            # Postgres + Airflow
 └── .github/workflows/ci.yml      # линт и тесты
 ```
@@ -120,12 +114,6 @@ make test    # pytest
 Список городов — в `src/weather_elt/config.py`.
 
 Источник данных: [Open-Meteo](https://open-meteo.com/) — бесплатный API без ключа, CC BY 4.0.
-
-## Что можно добавить дальше
-
-- Партиционирование `raw.weather_hourly` по месяцам и инкрементальные модели вместо full refresh
-- Great Expectations или dbt tests вместо самописных проверок
-- Экспорт витрин в Parquet / S3 и слой BI (Metabase)
 
 ## Лицензия
 
