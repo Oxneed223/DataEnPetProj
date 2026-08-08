@@ -147,6 +147,7 @@ make up                      # Postgres + Airflow
 ```
 
 Airflow UI: <http://localhost:8080> (login / password — `airflow` / `airflow`).
+The admin user is created once by the `airflow-init` service on first start. If the login is rejected because you started an older version before, run `make clean` and `make up` again.
 Enable the `weather_elt` DAG and hit Trigger.
 
 ### Without Airflow

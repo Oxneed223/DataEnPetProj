@@ -1,3 +1,26 @@
+# Общие настройки для всех Airflow-сервисов — чтобы не дублировать их трижды.
+x-airflow-common: &airflow-common
+  build: .
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://weather:weather@postgres:5432/airflow
+    AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
+    # Параметры целевого хранилища, их читает наш код
+    PGHOST: postgres
+    PGPORT: "5432"
+    PGDATABASE: weather
+    PGUSER: weather
+    PGPASSWORD: weather
+  volumes:
+    - ./dags:/opt/airflow/dags:ro
+    - ./src:/opt/airflow/src:ro
+    - ./sql:/opt/airflow/sql:ro
+    - airflow_logs:/opt/airflow/logs
+  depends_on:
+    postgres:
+      condition: service_healthy
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -16,32 +39,47 @@ services:
       timeout: 5s
       retries: 10
 
-  airflow:
-    build: .
+  # Разовая инициализация: миграции метабазы и создание админа с известным паролем.
+  # Именно поэтому логин предсказуем — `airflow standalone` генерирует пароль случайно.
+  airflow-init:
+    <<: *airflow-common
+    command:
+      - bash
+      - -c
+      - |
+        airflow db migrate
+        airflow users create \
+          --username airflow --password airflow \
+          --firstname Data --lastname Engineer \
+          --role Admin --email admin@example.com || true
+    restart: "no"
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
-      AIRFLOW__CORE__EXECUTOR: LocalExecutor
-      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
-      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://weather:weather@postgres:5432/airflow
-      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
-      # Параметры целевого хранилища для нашего кода
-      PGHOST: postgres
-      PGPORT: "5432"
-      PGDATABASE: weather
-      PGUSER: weather
-      PGPASSWORD: weather
-      _AIRFLOW_WWW_USER_USERNAME: airflow
-      _AIRFLOW_WWW_USER_PASSWORD: airflow
-    volumes:
-      - ./dags:/opt/airflow/dags:ro
-      - ./src:/opt/airflow/src:ro
-      - ./sql:/opt/airflow/sql:ro
-      - airflow_logs:/opt/airflow/logs
-    ports:
-      - "8080:8080"
-    command: standalone
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    depends_on:
+      postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
 
 volumes:
   pgdata:

@@ -147,6 +147,7 @@ make up                      # Postgres + Airflow
 ```
 
 Airflow UI: <http://localhost:8080> (логин / пароль — `airflow` / `airflow`).
+Пользователя создаёт сервис `airflow-init` один раз, при первом запуске. Если логин не принимается, потому что раньше поднималась старая версия, сделайте `make clean` и `make up` заново.
 Включите DAG `weather_elt` и нажмите Trigger.
 
 ### Без Airflow
